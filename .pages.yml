@@ -45,7 +45,7 @@ content:
             required: true
           - name: featured
             label: Destacado en portada
-            description: En la portada salen los dos primeros proyectos marcados.
+            description: Los proyectos marcados salen los primeros en la portada.
             type: boolean
           - name: summary
             label: Descripción

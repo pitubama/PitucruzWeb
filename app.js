@@ -80,7 +80,7 @@
         <div class="card-frame" data-vt="still-${esc(p.slug)}" style="view-transition-name: still-${esc(p.slug)}"><img src="${esc(p.stills[0])}" alt="Fotograma de ${esc(p.title)}" loading="${i < 2 ? "eager" : "lazy"}"></div>
         <div class="card-text">
           <span class="card-title">${esc(p.title)}</span>
-          <span class="card-meta">${esc(p.category)}, ${esc(p.year)}</span>
+          <span class="card-meta">${esc([p.category, p.year].filter(Boolean).join(", "))}</span>
         </div>
       </a>
     </li>`;
@@ -203,7 +203,9 @@
     const cats = [...new Set(projects.map((p) => p.category))];
     const fiction = FICTION.filter((c) => cats.includes(c));
     const top = [{ value: "Todo", label: "Todo" }];
-    if (fiction.length) top.push({ value: "Ficción", label: "Ficción" });
+    // Si todo es ficción, el grupo «Ficción» sería igual que «Todo»: se ofrecen directamente sus tipos
+    if (cats.length === fiction.length) { if (fiction.length > 1) fiction.forEach((c) => top.push({ value: c, label: PLURAL[c] || c })); }
+    else if (fiction.length) top.push({ value: "Ficción", label: "Ficción" });
     cats.filter((c) => !FICTION.includes(c)).forEach((c) => top.push({ value: c, label: PLURAL[c] || c }));
     const sub = [{ value: "Ficción", label: "Toda" }, ...fiction.map((c) => ({ value: c, label: PLURAL[c] || c }))];
     main.innerHTML = `
@@ -345,20 +347,23 @@
     // Si hay vídeo va lo primero, y la transición desde la tarjeta aterriza en él
     const hasVideo = !!(p.video && p.video.id);
     const vt = `still-${esc(p.slug)}`;
+    // Hueco reservado con el formato de la portada mientras baja cada foto (luego manda el suyo propio).
+    // Sin él todas miden cero, cuentan como visibles y se descargan de golpe
+    const hold = `aspect-ratio: auto ${ratioFor(p.stills[0])}`;
     const credits = [["Tipo", p.category], ["Año", p.year], ...(p.camera ? [["Origen", p.camera]] : []), ...(p.credits || [])];
     main.innerHTML = `
       <article class="project wrap">
         <a class="back" href="#trabajo">Todos los trabajos</a>
         <h1 class="project-title">${esc(p.title)}</h1>
         <div class="project-intro">
-          <p class="project-summary">${esc(p.summary)}</p>
+          ${p.summary ? `<p class="project-summary">${esc(p.summary)}</p>` : ""}
           <dl class="credits">${credits.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         </div>
         ${videoHTML(p.video, p.title, hasVideo ? vt : "")}
         <p class="media-hint">Toca un fotograma para verlo en horizontal</p>
         <div class="media">
           <img src="${esc(p.stills[0])}" alt="Fotograma 1 de ${esc(p.title)}"${hasVideo ? "" : ` data-vt="${vt}" style="view-transition-name: ${vt}"`} tabindex="0">
-          ${p.stills.slice(1).map((s, i, rest) => `<img src="${esc(s)}" alt="Fotograma ${i + 2} de ${esc(p.title)}" loading="lazy" tabindex="0"${rest.length % 2 && i === rest.length - 1 ? ` class="solo"` : ""}>`).join("")}
+          ${p.stills.slice(1).map((s, i, rest) => `<img src="${esc(s)}" alt="Fotograma ${i + 2} de ${esc(p.title)}" loading="lazy" style="${hold}" tabindex="0"${rest.length % 2 && i === rest.length - 1 ? ` class="solo"` : ""}>`).join("")}
         </div>
         ${next && next !== p ? `<a class="next" href="#p-${esc(next.slug)}"><span class="next-label">Siguiente proyecto</span><span class="next-title">${esc(next.title)}</span></a>` : ""}
       </article>`;
@@ -371,8 +376,20 @@
   let edgesT = 0;
   const edgesOff = () => { clearTimeout(edgesT); root.setAttribute("data-edges-off", ""); };
   const edgesOn = (ms) => { clearTimeout(edgesT); edgesT = setTimeout(() => root.removeAttribute("data-edges-off"), ms); };
+  // Al volver atrás, cada página reaparece a la altura a la que se dejó
+  history.scrollRestoration = "manual";
+  let saveT = 0, routing = false;
+  const saveScroll = () => { clearTimeout(saveT); if (!routing) history.replaceState({ ...history.state, y: Math.round(window.scrollY) }, ""); };
+  window.addEventListener("scroll", () => { clearTimeout(saveT); saveT = setTimeout(saveScroll, 150); }, { passive: true });
+  document.addEventListener("click", saveScroll, true);
+  window.addEventListener("popstate", () => { clearTimeout(saveT); routing = true; });
+
+  function readHash() {
+    try { return decodeURIComponent(location.hash.slice(1)); } catch (e) { return ""; }
+  }
   function route() {
-    const hash = decodeURIComponent(location.hash.slice(1));
+    clearTimeout(saveT); routing = true;
+    const hash = readHash();
     const project = hash.startsWith("p-") ? bySlug(hash.slice(2)) : null;
     const view = project ? "p:" + project.slug : hash === "trabajo" ? "work" : hash === "sobre-mi" ? "about" : "home";
     const paint = () => {
@@ -389,8 +406,9 @@
       document.title = project ? `${project.title}, ${site.name}` : view === "work" ? `Trabajos, ${site.name}` : view === "about" ? `Sobre mí, ${site.name}` : site.name;
       const target = view === "home" && hash && document.getElementById(hash);
       if (target) target.scrollIntoView();
-      else window.scrollTo(0, 0);
-      document.querySelectorAll(".site-nav a, .quick-nav a").forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + hash));
+      else window.scrollTo(0, (history.state && history.state.y) || 0);
+      routing = false;
+      markNav("#" + hash);
     };
     const changesView = view !== currentView && currentView !== null;
     // En móvil: fundido sencillo y rápido del contenido; la cabecera no se toca
@@ -433,14 +451,27 @@
       });
     } else paint();
   }
+  function markNav(href) {
+    document.querySelectorAll(".site-nav a, .quick-nav a").forEach((a) => {
+      if (a.getAttribute("href") === href) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
   window.addEventListener("hashchange", route);
+  // «Contacto» y «Saltar al contenido» están en todas las páginas: se va hasta ellos sin cambiar de página
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest('a[href="#contacto"], a[href="#main"]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (a.hash === "#main") { main.focus(); return; }
+    document.getElementById("contacto").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+  });
   // La marca y "Inicio" llevan a la portada; si ya estás en ella, la página sube sola hasta arriba
   document.querySelectorAll("[data-home]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault();
     if (currentView === "home") {
       if (location.hash) history.replaceState(null, "", location.pathname + location.search);
       window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
-      document.querySelectorAll(".site-nav a, .quick-nav a").forEach((x) => x.toggleAttribute("aria-current", x.getAttribute("href") === "#"));
+      markNav("#");
       return;
     }
     if (location.hash) history.pushState(null, "", location.pathname + location.search);
@@ -544,6 +575,7 @@
   const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
   const stillsOf = () => [...main.querySelectorAll(".media > img")];
   const ratioOf = (img) => (img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0);
+  const behind = () => document.querySelectorAll(".skip, .site-head, .quick, main, .site-foot, .grade");
   function tiltCaption(img) {
     const all = stillsOf();
     tilt.el.querySelector(".tilt-meta").textContent = `Fotograma ${all.indexOf(img) + 1} de ${all.length}`;
@@ -557,6 +589,7 @@
     el.className = "tilt-view";
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-modal", "true");
+    el.tabIndex = -1;
     el.innerHTML = `<div class="tilt-shade"></div><figure class="tilt-frame"><img alt=""><figcaption><span class="tilt-title"></span><span class="tilt-meta"></span></figcaption></figure>` +
       (many ? `<button class="tilt-nav tilt-prev" type="button" aria-label="Fotograma anterior">←</button><button class="tilt-nav tilt-next" type="button" aria-label="Fotograma siguiente">→</button>` : "");
     el.querySelector("img").src = img.currentSrc || img.src;
@@ -568,6 +601,9 @@
       else tiltDismiss();
     });
     document.body.appendChild(el);
+    // Mientras el visor está abierto, el teclado no se escapa a la página de detrás
+    behind().forEach((x) => (x.inert = true));
+    el.focus({ preventScroll: true });
     tilt.el = el; tilt.frame = el.querySelector(".tilt-frame"); tilt.box = img; tilt.opener = img;
     tilt.rot = mobile.matches ? 90 : 0;
     tiltCaption(img);
@@ -591,6 +627,7 @@
   function tiltClose() {
     if (!tilt.el) return;
     tilt.el.remove(); tilt.box.style.visibility = "";
+    behind().forEach((x) => (x.inert = false));
     if (tilt.box && document.activeElement === document.body) tilt.box.focus({ preventScroll: true });
     tilt.el = tilt.frame = tilt.box = tilt.opener = null; tilt.p = tilt.tp = 0;
     if (tilt.raf) { cancelAnimationFrame(tilt.raf); tilt.raf = 0; }
