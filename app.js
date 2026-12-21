@@ -134,9 +134,9 @@
   function renderHome() {
     const picks = featured();
     main.innerHTML = `
-      <section class="intro wrap" aria-label="Presentación">
+      ${site.tagline ? `<section class="intro wrap" aria-label="Presentación">
         <h1 class="intro-line">${esc(site.tagline)}</h1>
-      </section>
+      </section>` : `<h1 class="visually-hidden">${esc([site.name, site.role].filter(Boolean).join(", "))}</h1>`}
 
       <section class="strips wrap" aria-label="Trabajos recientes">
         ${picks.map(stripHTML).join("")}
