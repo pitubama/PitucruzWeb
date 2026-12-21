@@ -5,6 +5,9 @@
 (function () {
   "use strict";
 
+  // Copia ligera de cada still para las tiras de la portada: img/x.jpg -> img/tiras/x.jpg
+  window.THUMB = (src) => String(src || "").replace(/^img\//, "img/tiras/");
+
   // Acepta el enlace tal cual se copia de Vimeo o YouTube
   function parseVideo(url) {
     url = String(url || "").trim();
@@ -50,12 +53,15 @@
       window.RATIOS = saved;
       const missing = [...new Set((window.PROJECTS || []).map((p) => p.stills[0]).filter((src) => src && !saved[src]))];
       if (!missing.length) return;
-      const imgs = missing.map((src) => { const im = new Image(); im.src = src; return [src, im]; });
+      const imgs = missing.map((src) => { const im = new Image();
+        im.onerror = () => { im.onerror = null; im.src = src; };
+        im.src = window.THUMB(src);
+        return [src, im]; });
       // El tamaño se conoce en cuanto llega la cabecera de la imagen, mucho antes de que termine de bajar
       return new Promise((done) => {
         const t0 = performance.now();
         const tick = () => {
-          const ready = imgs.every(([, im]) => im.naturalWidth || im.complete);
+          const ready = imgs.every(([, im]) => im.naturalWidth || (im.complete && !im.onerror));
           if (ready || performance.now() - t0 > 1500) {
             imgs.forEach(([src, im]) => { if (im.naturalWidth && im.naturalHeight) saved[src] = +(im.naturalWidth / im.naturalHeight).toFixed(4); });
             try { localStorage.setItem("idlc-ratios", JSON.stringify(saved)); } catch (e) {}

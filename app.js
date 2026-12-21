@@ -62,8 +62,18 @@
   }
   const relayout = () => { const g = document.getElementById("grid"); if (g) layoutPairs(g); };
   midGrid.addEventListener("change", relayout);
+  // Copia ligera de un still (la crea herramientas/tiras.py); si aún no existe, se usa el original
+  const thumb = window.THUMB;
+  main.addEventListener("error", (e) => {
+    const img = e.target;
+    if (img instanceof HTMLImageElement && img.dataset.full) { img.src = img.dataset.full; delete img.dataset.full; }
+  }, true);
   main.addEventListener("load", (e) => {
     const img = e.target;
+    if (img instanceof HTMLImageElement && img.naturalWidth && img.closest(".strip-rail")) {
+      img.closest("li").style.setProperty("--ar", (img.naturalWidth / img.naturalHeight).toFixed(4));
+      return;
+    }
     if (!(img instanceof HTMLImageElement) || !img.closest(".card-frame") || !img.naturalWidth) return;
     const li = img.closest("li"), src = img.getAttribute("src");
     const r = +(img.naturalWidth / img.naturalHeight).toFixed(4);
@@ -100,7 +110,7 @@
     if (!reduceMotion) grid.querySelectorAll("li").forEach((li) => li.classList.add("reveal"));
   }
 
-  // Carrusel de la portada: primero los marcados como destacados y luego el resto
+  // Portada: primero los marcados como destacados y luego el resto
   function featured() {
     return [...projects.filter((p) => p.featured), ...projects.filter((p) => !p.featured)];
   }
@@ -109,20 +119,29 @@
     const picks = featured();
     main.innerHTML = `
       <section class="intro wrap" aria-label="Presentación">
-        <p class="intro-line">${esc(site.tagline)}</p>
+        <h1 class="intro-line">${esc(site.tagline)}</h1>
       </section>
 
-      <section class="section wrap" aria-labelledby="destacados-title">
-        <div class="section-head">
-          <h2 class="section-title" id="destacados-title">Trabajos recientes</h2>
-          <a class="all-link" href="#trabajo">Ver todos los trabajos</a>
-        </div>
-        <ul class="rail" id="rail" aria-label="Trabajos recientes. Arrastra o desliza para ver más">
-          ${picks.map((p, i) => cardHTML(p, i, picks.length, "slide")).join("")}
-        </ul>
-        <a class="all-link all-link-bottom" href="#trabajo">Ver todos los trabajos</a>
+      <section class="strips wrap" aria-label="Trabajos recientes">
+        ${picks.map(stripHTML).join("")}
+        <a class="all-link" href="#trabajo">Ver todos los trabajos</a>
       </section>`;
-    makeRail(document.getElementById("rail"));
+    main.querySelectorAll(".strip-rail").forEach(makeRail);
+  }
+
+  // Una tira por proyecto con todos sus fotogramas a la misma altura, cada uno con su formato.
+  // El enlace para teclado y lectores de pantalla es el título; los fotogramas llevan al mismo sitio
+  function stripHTML(p, i) {
+    const href = `#p-${esc(p.slug)}`, ar = ratioFor(p.stills[0]);
+    return `<article class="strip">
+        <ul class="rail strip-rail" aria-hidden="true" tabindex="-1">
+          ${p.stills.map((s, k) => `<li style="--ar:${ar}"><a href="${href}" tabindex="-1"><img src="${esc(thumb(s))}" data-full="${esc(s)}" alt="" loading="${i < 2 && k < 3 ? "eager" : "lazy"}"${k ? "" : ` data-vt="still-${esc(p.slug)}" style="view-transition-name: still-${esc(p.slug)}"`}></a></li>`).join("")}
+        </ul>
+        <a class="strip-cap" href="${href}">
+          <span class="card-title">${esc(p.title)}</span>
+          <span class="card-meta">${esc([p.category, p.year].filter(Boolean).join(", "))}</span>
+        </a>
+      </article>`;
   }
 
   /* Sobre mí: página propia */
@@ -145,7 +164,7 @@
   }
 
   /* ---------- Carrusel: con ratón se arrastra (con inercia y un poco de chicle en los extremos);
-     con el dedo o el trackpad se desliza de forma nativa y encaja en cada trabajo ---------- */
+     con el dedo o el trackpad se desliza de forma nativa ---------- */
   function makeRail(rail) {
     let drag = null, moved = false, raf = 0;
     const max = () => rail.scrollWidth - rail.clientWidth;
@@ -179,7 +198,7 @@
       if (!d.active) return;
       rail.style.transition = "transform .6s cubic-bezier(.34, 1.45, .5, 1)";
       setPull(0);
-      // Encaja en el trabajo más cercano a donde iría con la inercia del gesto
+      // Encaja en el fotograma más cercano a donde iría con la inercia del gesto
       const goal = rail.scrollLeft - d.v * 260;
       const s = stops(); let best = s[0];
       s.forEach((x) => { if (Math.abs(x - goal) < Math.abs(best - goal)) best = x; });
@@ -194,7 +213,7 @@
     };
     rail.addEventListener("pointerup", end);
     rail.addEventListener("pointercancel", end);
-    // Si se ha arrastrado, soltar encima de un trabajo no lo abre
+    // Si se ha arrastrado, soltar encima de un fotograma no abre el proyecto
     rail.addEventListener("click", (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
     rail.addEventListener("dragstart", (e) => e.preventDefault());
   }
@@ -349,7 +368,8 @@
     const vt = `still-${esc(p.slug)}`;
     // Hueco reservado con el formato de la portada mientras baja cada foto (luego manda el suyo propio).
     // Sin él todas miden cero, cuentan como visibles y se descargan de golpe
-    const hold = `aspect-ratio: auto ${ratioFor(p.stills[0])}`;
+    // Debajo se ve la copia ligera, así que nunca hay un hueco vacío
+    const hold = (s) => `--ar: ${ratioFor(p.stills[0])}; background-image: url(&quot;${esc(encodeURI(thumb(s)))}&quot;)`;
     const credits = [["Tipo", p.category], ["Año", p.year], ...(p.camera ? [["Origen", p.camera]] : []), ...(p.credits || [])];
     main.innerHTML = `
       <article class="project wrap">
@@ -362,8 +382,8 @@
         ${videoHTML(p.video, p.title, hasVideo ? vt : "")}
         <p class="media-hint">Toca un fotograma para verlo en horizontal</p>
         <div class="media">
-          <img src="${esc(p.stills[0])}" alt="Fotograma 1 de ${esc(p.title)}"${hasVideo ? "" : ` data-vt="${vt}" style="view-transition-name: ${vt}"`} tabindex="0">
-          ${p.stills.slice(1).map((s, i, rest) => `<img src="${esc(s)}" alt="Fotograma ${i + 2} de ${esc(p.title)}" loading="lazy" style="${hold}" tabindex="0"${rest.length % 2 && i === rest.length - 1 ? ` class="solo"` : ""}>`).join("")}
+          <img src="${esc(p.stills[0])}" alt="Fotograma 1 de ${esc(p.title)}"${hasVideo ? "" : ` data-vt="${vt}"`} style="${hold(p.stills[0])}${hasVideo ? "" : `; view-transition-name: ${vt}`}" tabindex="0">
+          ${p.stills.slice(1).map((s, i, rest) => `<img src="${esc(s)}" alt="Fotograma ${i + 2} de ${esc(p.title)}" loading="lazy" style="${hold(s)}" tabindex="0"${rest.length % 2 && i === rest.length - 1 ? ` class="solo"` : ""}>`).join("")}
         </div>
         ${next && next !== p ? `<a class="next" href="#p-${esc(next.slug)}"><span class="next-label">Siguiente proyecto</span><span class="next-title">${esc(next.title)}</span></a>` : ""}
       </article>`;
