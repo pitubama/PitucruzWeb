@@ -62,8 +62,18 @@
   }
   const relayout = () => { const g = document.getElementById("grid"); if (g) layoutPairs(g); };
   midGrid.addEventListener("change", relayout);
+  // Copia ligera de un still (la crea herramientas/tiras.py); si aún no existe, se usa el original
+  const thumb = window.THUMB;
+  main.addEventListener("error", (e) => {
+    const img = e.target;
+    if (img instanceof HTMLImageElement && img.dataset.full) { img.src = img.dataset.full; delete img.dataset.full; }
+  }, true);
   main.addEventListener("load", (e) => {
     const img = e.target;
+    if (img instanceof HTMLImageElement && img.naturalWidth && img.closest(".strip-rail")) {
+      img.closest("li").style.setProperty("--ar", (img.naturalWidth / img.naturalHeight).toFixed(4));
+      return;
+    }
     if (!(img instanceof HTMLImageElement) || !img.closest(".card-frame") || !img.naturalWidth) return;
     const li = img.closest("li"), src = img.getAttribute("src");
     const r = +(img.naturalWidth / img.naturalHeight).toFixed(4);
@@ -80,7 +90,7 @@
         <div class="card-frame" data-vt="still-${esc(p.slug)}" style="view-transition-name: still-${esc(p.slug)}"><img src="${esc(p.stills[0])}" alt="Fotograma de ${esc(p.title)}" loading="${i < 2 ? "eager" : "lazy"}"></div>
         <div class="card-text">
           <span class="card-title">${esc(p.title)}</span>
-          <span class="card-meta">${esc(p.category)}, ${esc(p.year)}</span>
+          <span class="card-meta">${esc([p.category, p.year].filter(Boolean).join(", "))}</span>
         </div>
       </a>
     </li>`;
@@ -100,7 +110,7 @@
     if (!reduceMotion) grid.querySelectorAll("li").forEach((li) => li.classList.add("reveal"));
   }
 
-  // Carrusel de la portada: primero los marcados como destacados y luego el resto
+  // Portada: primero los marcados como destacados y luego el resto
   function featured() {
     return [...projects.filter((p) => p.featured), ...projects.filter((p) => !p.featured)];
   }
@@ -109,20 +119,29 @@
     const picks = featured();
     main.innerHTML = `
       <section class="intro wrap" aria-label="Presentación">
-        <p class="intro-line">${esc(site.tagline)}</p>
+        <h1 class="intro-line">${esc(site.tagline)}</h1>
       </section>
 
-      <section class="section wrap" aria-labelledby="destacados-title">
-        <div class="section-head">
-          <h2 class="section-title" id="destacados-title">Trabajos recientes</h2>
-          <a class="all-link" href="#trabajo">Ver todos los trabajos</a>
-        </div>
-        <ul class="rail" id="rail" aria-label="Trabajos recientes. Arrastra o desliza para ver más">
-          ${picks.map((p, i) => cardHTML(p, i, picks.length, "slide")).join("")}
-        </ul>
-        <a class="all-link all-link-bottom" href="#trabajo">Ver todos los trabajos</a>
+      <section class="strips wrap" aria-label="Trabajos recientes">
+        ${picks.map(stripHTML).join("")}
+        <a class="all-link" href="#trabajo">Ver todos los trabajos</a>
       </section>`;
-    makeRail(document.getElementById("rail"));
+    main.querySelectorAll(".strip-rail").forEach(makeRail);
+  }
+
+  // Una tira por proyecto con todos sus fotogramas a la misma altura, cada uno con su formato.
+  // El enlace para teclado y lectores de pantalla es el título; los fotogramas llevan al mismo sitio
+  function stripHTML(p, i) {
+    const href = `#p-${esc(p.slug)}`, ar = ratioFor(p.stills[0]);
+    return `<article class="strip">
+        <ul class="rail strip-rail" aria-hidden="true" tabindex="-1">
+          ${p.stills.map((s, k) => `<li style="--ar:${ar}"><a href="${href}" tabindex="-1"><img src="${esc(thumb(s))}" data-full="${esc(s)}" alt="" loading="${i < 2 && k < 3 ? "eager" : "lazy"}"${k ? "" : ` data-vt="still-${esc(p.slug)}" style="view-transition-name: still-${esc(p.slug)}"`}></a></li>`).join("")}
+        </ul>
+        <a class="strip-cap" href="${href}">
+          <span class="card-title">${esc(p.title)}</span>
+          <span class="card-meta">${esc([p.category, p.year].filter(Boolean).join(", "))}</span>
+        </a>
+      </article>`;
   }
 
   /* Sobre mí: página propia */
@@ -145,7 +164,7 @@
   }
 
   /* ---------- Carrusel: con ratón se arrastra (con inercia y un poco de chicle en los extremos);
-     con el dedo o el trackpad se desliza de forma nativa y encaja en cada trabajo ---------- */
+     con el dedo o el trackpad se desliza de forma nativa ---------- */
   function makeRail(rail) {
     let drag = null, moved = false, raf = 0;
     const max = () => rail.scrollWidth - rail.clientWidth;
@@ -179,7 +198,7 @@
       if (!d.active) return;
       rail.style.transition = "transform .6s cubic-bezier(.34, 1.45, .5, 1)";
       setPull(0);
-      // Encaja en el trabajo más cercano a donde iría con la inercia del gesto
+      // Encaja en el fotograma más cercano a donde iría con la inercia del gesto
       const goal = rail.scrollLeft - d.v * 260;
       const s = stops(); let best = s[0];
       s.forEach((x) => { if (Math.abs(x - goal) < Math.abs(best - goal)) best = x; });
@@ -194,7 +213,7 @@
     };
     rail.addEventListener("pointerup", end);
     rail.addEventListener("pointercancel", end);
-    // Si se ha arrastrado, soltar encima de un trabajo no lo abre
+    // Si se ha arrastrado, soltar encima de un fotograma no abre el proyecto
     rail.addEventListener("click", (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
     rail.addEventListener("dragstart", (e) => e.preventDefault());
   }
@@ -203,7 +222,9 @@
     const cats = [...new Set(projects.map((p) => p.category))];
     const fiction = FICTION.filter((c) => cats.includes(c));
     const top = [{ value: "Todo", label: "Todo" }];
-    if (fiction.length) top.push({ value: "Ficción", label: "Ficción" });
+    // Si todo es ficción, el grupo «Ficción» sería igual que «Todo»: se ofrecen directamente sus tipos
+    if (cats.length === fiction.length) { if (fiction.length > 1) fiction.forEach((c) => top.push({ value: c, label: PLURAL[c] || c })); }
+    else if (fiction.length) top.push({ value: "Ficción", label: "Ficción" });
     cats.filter((c) => !FICTION.includes(c)).forEach((c) => top.push({ value: c, label: PLURAL[c] || c }));
     const sub = [{ value: "Ficción", label: "Toda" }, ...fiction.map((c) => ({ value: c, label: PLURAL[c] || c }))];
     main.innerHTML = `
@@ -345,20 +366,24 @@
     // Si hay vídeo va lo primero, y la transición desde la tarjeta aterriza en él
     const hasVideo = !!(p.video && p.video.id);
     const vt = `still-${esc(p.slug)}`;
+    // Hueco reservado con el formato de la portada mientras baja cada foto (luego manda el suyo propio).
+    // Sin él todas miden cero, cuentan como visibles y se descargan de golpe
+    // Debajo se ve la copia ligera, así que nunca hay un hueco vacío
+    const hold = (s) => `--ar: ${ratioFor(p.stills[0])}; background-image: url(&quot;${esc(encodeURI(thumb(s)))}&quot;)`;
     const credits = [["Tipo", p.category], ["Año", p.year], ...(p.camera ? [["Origen", p.camera]] : []), ...(p.credits || [])];
     main.innerHTML = `
       <article class="project wrap">
         <a class="back" href="#trabajo">Todos los trabajos</a>
         <h1 class="project-title">${esc(p.title)}</h1>
         <div class="project-intro">
-          <p class="project-summary">${esc(p.summary)}</p>
+          ${p.summary ? `<p class="project-summary">${esc(p.summary)}</p>` : ""}
           <dl class="credits">${credits.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         </div>
         ${videoHTML(p.video, p.title, hasVideo ? vt : "")}
         <p class="media-hint">Toca un fotograma para verlo en horizontal</p>
         <div class="media">
-          <img src="${esc(p.stills[0])}" alt="Fotograma 1 de ${esc(p.title)}"${hasVideo ? "" : ` data-vt="${vt}" style="view-transition-name: ${vt}"`} tabindex="0">
-          ${p.stills.slice(1).map((s, i, rest) => `<img src="${esc(s)}" alt="Fotograma ${i + 2} de ${esc(p.title)}" loading="lazy" tabindex="0"${rest.length % 2 && i === rest.length - 1 ? ` class="solo"` : ""}>`).join("")}
+          <img src="${esc(p.stills[0])}" alt="Fotograma 1 de ${esc(p.title)}"${hasVideo ? "" : ` data-vt="${vt}"`} style="${hold(p.stills[0])}${hasVideo ? "" : `; view-transition-name: ${vt}`}" tabindex="0">
+          ${p.stills.slice(1).map((s, i, rest) => `<img src="${esc(s)}" alt="Fotograma ${i + 2} de ${esc(p.title)}" loading="lazy" style="${hold(s)}" tabindex="0"${rest.length % 2 && i === rest.length - 1 ? ` class="solo"` : ""}>`).join("")}
         </div>
         ${next && next !== p ? `<a class="next" href="#p-${esc(next.slug)}"><span class="next-label">Siguiente proyecto</span><span class="next-title">${esc(next.title)}</span></a>` : ""}
       </article>`;
@@ -371,8 +396,20 @@
   let edgesT = 0;
   const edgesOff = () => { clearTimeout(edgesT); root.setAttribute("data-edges-off", ""); };
   const edgesOn = (ms) => { clearTimeout(edgesT); edgesT = setTimeout(() => root.removeAttribute("data-edges-off"), ms); };
+  // Al volver atrás, cada página reaparece a la altura a la que se dejó
+  history.scrollRestoration = "manual";
+  let saveT = 0, routing = false;
+  const saveScroll = () => { clearTimeout(saveT); if (!routing) history.replaceState({ ...history.state, y: Math.round(window.scrollY) }, ""); };
+  window.addEventListener("scroll", () => { clearTimeout(saveT); saveT = setTimeout(saveScroll, 150); }, { passive: true });
+  document.addEventListener("click", saveScroll, true);
+  window.addEventListener("popstate", () => { clearTimeout(saveT); routing = true; });
+
+  function readHash() {
+    try { return decodeURIComponent(location.hash.slice(1)); } catch (e) { return ""; }
+  }
   function route() {
-    const hash = decodeURIComponent(location.hash.slice(1));
+    clearTimeout(saveT); routing = true;
+    const hash = readHash();
     const project = hash.startsWith("p-") ? bySlug(hash.slice(2)) : null;
     const view = project ? "p:" + project.slug : hash === "trabajo" ? "work" : hash === "sobre-mi" ? "about" : "home";
     const paint = () => {
@@ -389,8 +426,9 @@
       document.title = project ? `${project.title}, ${site.name}` : view === "work" ? `Trabajos, ${site.name}` : view === "about" ? `Sobre mí, ${site.name}` : site.name;
       const target = view === "home" && hash && document.getElementById(hash);
       if (target) target.scrollIntoView();
-      else window.scrollTo(0, 0);
-      document.querySelectorAll(".site-nav a, .quick-nav a").forEach((a) => a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + hash));
+      else window.scrollTo(0, (history.state && history.state.y) || 0);
+      routing = false;
+      markNav("#" + hash);
     };
     const changesView = view !== currentView && currentView !== null;
     // En móvil: fundido sencillo y rápido del contenido; la cabecera no se toca
@@ -433,14 +471,27 @@
       });
     } else paint();
   }
+  function markNav(href) {
+    document.querySelectorAll(".site-nav a, .quick-nav a").forEach((a) => {
+      if (a.getAttribute("href") === href) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
   window.addEventListener("hashchange", route);
+  // «Contacto» y «Saltar al contenido» están en todas las páginas: se va hasta ellos sin cambiar de página
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest('a[href="#contacto"], a[href="#main"]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (a.hash === "#main") { main.focus(); return; }
+    document.getElementById("contacto").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+  });
   // La marca y "Inicio" llevan a la portada; si ya estás en ella, la página sube sola hasta arriba
   document.querySelectorAll("[data-home]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault();
     if (currentView === "home") {
       if (location.hash) history.replaceState(null, "", location.pathname + location.search);
       window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
-      document.querySelectorAll(".site-nav a, .quick-nav a").forEach((x) => x.toggleAttribute("aria-current", x.getAttribute("href") === "#"));
+      markNav("#");
       return;
     }
     if (location.hash) history.pushState(null, "", location.pathname + location.search);
@@ -544,6 +595,7 @@
   const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
   const stillsOf = () => [...main.querySelectorAll(".media > img")];
   const ratioOf = (img) => (img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0);
+  const behind = () => document.querySelectorAll(".skip, .site-head, .quick, main, .site-foot, .grade");
   function tiltCaption(img) {
     const all = stillsOf();
     tilt.el.querySelector(".tilt-meta").textContent = `Fotograma ${all.indexOf(img) + 1} de ${all.length}`;
@@ -557,6 +609,7 @@
     el.className = "tilt-view";
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-modal", "true");
+    el.tabIndex = -1;
     el.innerHTML = `<div class="tilt-shade"></div><figure class="tilt-frame"><img alt=""><figcaption><span class="tilt-title"></span><span class="tilt-meta"></span></figcaption></figure>` +
       (many ? `<button class="tilt-nav tilt-prev" type="button" aria-label="Fotograma anterior">←</button><button class="tilt-nav tilt-next" type="button" aria-label="Fotograma siguiente">→</button>` : "");
     el.querySelector("img").src = img.currentSrc || img.src;
@@ -568,6 +621,9 @@
       else tiltDismiss();
     });
     document.body.appendChild(el);
+    // Mientras el visor está abierto, el teclado no se escapa a la página de detrás
+    behind().forEach((x) => (x.inert = true));
+    el.focus({ preventScroll: true });
     tilt.el = el; tilt.frame = el.querySelector(".tilt-frame"); tilt.box = img; tilt.opener = img;
     tilt.rot = mobile.matches ? 90 : 0;
     tiltCaption(img);
@@ -591,6 +647,7 @@
   function tiltClose() {
     if (!tilt.el) return;
     tilt.el.remove(); tilt.box.style.visibility = "";
+    behind().forEach((x) => (x.inert = false));
     if (tilt.box && document.activeElement === document.body) tilt.box.focus({ preventScroll: true });
     tilt.el = tilt.frame = tilt.box = tilt.opener = null; tilt.p = tilt.tp = 0;
     if (tilt.raf) { cancelAnimationFrame(tilt.raf); tilt.raf = 0; }

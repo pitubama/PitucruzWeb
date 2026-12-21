@@ -12,6 +12,10 @@ Stills: JPG de unos 2000 px de ancho, calidad 80. Vídeo: pega el enlace de Vime
 
 El contenido vive en `content/projects.json` y `content/site.json`, las imágenes en `img/`, y la configuración del panel en `.pages.yml`.
 
+## Fotogramas de la portada
+Las tiras de la portada usan copias ligeras guardadas en `img/tiras/`. Al subir o cambiar stills, créalas con
+`python3 herramientas/tiras.py`. Si falta alguna copia, la web usa el original y todo se ve igual, solo que pesa más.
+
 ## Probar en local
 La web carga el contenido desde los JSON, así que abrir `index.html` con doble clic no funciona.
 `python3 -m http.server` dentro de esta carpeta y abre http://localhost:8000
