@@ -49,6 +49,8 @@ button { font: inherit; color: inherit; }
   padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
   padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
 }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.visually-hidden + .strips { padding-top: clamp(16px, 2vw, 32px); }
 .skip { position: absolute; left: -999px; top: 0; }
 .skip:focus { left: 16px; top: 16px; background: var(--fg); color: var(--bg); padding: .5em 1em; z-index: 50; }
 

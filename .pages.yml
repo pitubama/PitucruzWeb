@@ -90,7 +90,7 @@ content:
       - { name: name, label: Nombre, type: string, required: true }
       - { name: role, label: Profesión, type: string }
       - { name: city, label: Ciudad, type: string }
-      - { name: tagline, label: Frase de portada, type: string }
+      - { name: tagline, label: Frase de portada (opcional), type: string }
       - { name: email, label: Email, type: string }
       - { name: instagram, label: Instagram (enlace), type: string }
       - { name: vimeo, label: Vimeo (enlace), type: string }
