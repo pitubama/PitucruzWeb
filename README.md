@@ -16,6 +16,12 @@ El contenido vive en `content/projects.json` y `content/site.json`, las imágene
 Las tiras de la portada usan copias ligeras guardadas en `img/tiras/`. Al subir o cambiar stills, créalas con
 `python3 herramientas/tiras.py`. Si falta alguna copia, la web usa el original y todo se ve igual, solo que pesa más.
 
+## Vectorscopio de la portada
+`vectorscopio.js` coloca los píxeles de las tiras en un vectorscopio. Al bajar salen los nombres de los
+proyectos, cada uno con su propia nube, y después los píxeles forman las tiras. Usa las
+propias imágenes de las tiras, así que no hay que tocar nada al cambiar proyectos. Los tiempos y el giro están arriba del
+archivo, en `T` y `GIRO`.
+
 ## Probar en local
 La web carga el contenido desde los JSON, así que abrir `index.html` con doble clic no funciona.
 `python3 -m http.server` dentro de esta carpeta y abre http://localhost:8000

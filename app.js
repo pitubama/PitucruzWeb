@@ -137,12 +137,15 @@
       ${site.tagline ? `<section class="intro wrap" aria-label="Presentación">
         <h1 class="intro-line">${esc(site.tagline)}</h1>
       </section>` : `<h1 class="visually-hidden">${esc([site.name, site.role].filter(Boolean).join(", "))}</h1>`}
+      ${window.NUBE ? window.NUBE.html(picks.map((p) => ({ href: `#p-${esc(p.slug)}`,
+        html: `<span class="nube-titulo">${esc(p.title)}</span><span class="card-meta">${esc([p.category, p.year].filter(Boolean).join(", "))}</span>` }))) : ""}
 
       <section class="strips wrap" aria-label="Trabajos recientes">
         ${picks.map(stripHTML).join("")}
         <a class="all-link" href="#trabajo">Ver todos los trabajos</a>
       </section>`;
     main.querySelectorAll(".strip-rail").forEach(makeRail);
+    if (window.NUBE) window.NUBE.mount(main);
   }
 
   // Una tira por proyecto con todos sus fotogramas a la misma altura, cada uno con su formato.
