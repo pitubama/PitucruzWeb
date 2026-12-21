@@ -476,6 +476,56 @@ a, button { -webkit-tap-highlight-color: transparent; }
 /* Cambio de página (travel, en app.js): la foto que vuela va por debajo de la cabecera y de los fundidos de los bordes */
 .flyer { position: fixed; left: 0; top: 0; z-index: 23; max-width: none; object-fit: cover; transform-origin: 0 0; pointer-events: none; will-change: transform; }
 
+/* Portada: el vectorscopio (vectorscopio.js) ocupa la primera pantalla. El lienzo va fijo, por debajo
+   de la cabecera y de los fundidos de los bordes, porque sus píxeles acaban en las tiras */
+.nube {
+  --alto: calc(100vh - 90px); --paso: 14vh;
+  position: relative; height: calc(var(--alto) + 46vh + var(--n) * var(--paso));
+}
+@supports (height: 1svh) { .nube { --alto: calc(100svh - 90px); } }
+/* Con el dedo cada nombre enseña su nube al salir, así que lleva algo más de recorrido */
+@media (hover: none) { .nube { --paso: 26vh; } }
+/* La primera pantalla se queda quieta mientras salen los nombres */
+.nube-marco {
+  position: sticky; z-index: 24; top: 45px; height: var(--alto); min-height: 380px;
+  touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.nube-nombres {
+  position: absolute; z-index: 23; left: max(var(--gutter), env(safe-area-inset-left, 0px)); top: 50%; translate: 0 -50%;
+  width: min(440px, 36vw); margin: 0; padding: 0; list-style: none; display: grid; gap: clamp(6px, 2.2vh, 22px); pointer-events: none;
+}
+.nube-nombres a { display: grid; gap: .3rem; text-decoration: none; opacity: 0; visibility: hidden; pointer-events: auto; }
+.nube-titulo {
+  font-family: var(--display); font-stretch: 125%; text-transform: uppercase; font-weight: 400; letter-spacing: .06em; line-height: 1.15;
+  font-size: min(clamp(1.05rem, .7rem + 1.05vw, 1.75rem), calc(38vh / var(--n)));
+}
+.nube-nombres a > span { transition: opacity .25s ease; }
+.nube-nombres a.off > span { opacity: .3; }
+.nube + .strips { padding-top: 0; }
+.nube-lienzo { position: fixed; inset: 0; z-index: 22; pointer-events: none; }
+.nube-lienzo canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .22s ease-out; }
+:root[data-nube] .nube-lienzo canvas { opacity: 1; transition: none; }
+@media (prefers-reduced-motion: reduce) { .nube-lienzo canvas { opacity: 1; } }
+.nube-lienzo svg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; opacity: 0; overflow: visible; }
+.nube-lienzo svg * { fill: none; stroke: var(--muted); stroke-width: .35; }
+.nube-lienzo svg text { fill: var(--muted); stroke: none; font: 500 5px var(--font); text-anchor: middle; dominant-baseline: central; }
+@media (max-width: 759px), (max-aspect-ratio: 4/5) {
+  .nube-nombres { top: auto; bottom: 26px; translate: none; width: auto; right: var(--gutter); gap: 14px; }
+}
+.nube-foto { position: absolute; left: 0; top: 0; width: 240px; margin: 0; opacity: 0; transition: opacity .15s; }
+.nube-foto.on { opacity: 1; }
+.nube-foto i { position: absolute; width: 16px; height: 16px; margin: -8px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; }
+.nube-bajar {
+  position: absolute; z-index: 25; left: 50%; bottom: 18px; translate: -50% 0; min-height: 44px; padding: 0 12px;
+  background: none; border: 0; cursor: pointer; color: var(--muted); font-size: var(--step--1); white-space: nowrap;
+}
+.nube-bajar::after { content: "\00a0↓"; }
+.nube-bajar:hover { color: var(--fg); }
+/* Mientras los píxeles vuelan, las tiras de verdad esperan apagadas en su sitio */
+.strip-cap { transition: opacity .5s ease; }
+:root[data-nube] :is(.strip-rail, .strip-cap, .strips .all-link) { opacity: 0; transition: none; }
+@media (min-width: 760px) { .site-head { position: relative; z-index: 23; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
