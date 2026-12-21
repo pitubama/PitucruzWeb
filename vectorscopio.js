@@ -181,7 +181,8 @@
         el += (TOP - el) * k; az += (Math.round(az / (2 * Math.PI)) * 2 * Math.PI - az) * k;
       }
     }
-    const arrived = calm ? goal >= 1 : fly >= 1;
+    // Hay que mirar también goal: al volver a subir, en el primer fotograma fly sigue en 1 y el bucle se pararía ahí
+    const arrived = goal >= 1 && (calm || fly >= 1);
     root.toggleAttribute("data-nube", !arrived && !calm);
     veil = arrived ? veil + dt : 0;
     if (cue) cue.style.opacity = clamp(1 - at.names * 6);
