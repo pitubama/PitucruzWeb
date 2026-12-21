@@ -140,9 +140,6 @@ button { font: inherit; color: inherit; }
 /* Arriba del todo no hay nada que difuminar; el borde de arriba aparece al hacer scroll,
    por detrás de la cabecera, y asoma por su degradado */
 :root[data-scrolled] .glass-edge.top { opacity: 1; }
-/* Al cambiar de página los bordes se apagan y vuelven con un fundido, en vez de cortarse */
-.glass-edge > b { opacity: 1; transition: opacity .6s ease; }
-:root[data-edges-off] .glass-edge > b { opacity: 0; transition: none; }
 /* En escritorio los bordes son algo más altos, a juego con la pantalla */
 @media (min-width: 760px) {
   .glass-edge.top { height: 150px; }
@@ -150,8 +147,6 @@ button { font: inherit; color: inherit; }
 }
 
 main:focus { outline: none; }
-main.is-leaving { opacity: 0; transition: opacity .16s ease; }
-main.is-entering { animation: page-in .38s ease both; }
 a, button { -webkit-tap-highlight-color: transparent; }
 
 /* Portada */
@@ -327,7 +322,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
   font-family: var(--display); font-stretch: 125%; text-transform: uppercase; font-weight: 300;
   font-size: calc(var(--step-3) * .85); line-height: 1.08; letter-spacing: .06em; text-wrap: balance;
   padding-bottom: .08em;
-  animation: title-in 1s var(--ease) .2s both;
 }
 .project-intro { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); padding-bottom: clamp(32px, 5vw, 64px); }
 @media (min-width: 860px) { .project-intro { grid-template-columns: 7fr 5fr; } }
@@ -342,6 +336,10 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .project-video { display: grid; gap: .6rem; justify-items: start; margin-bottom: clamp(24px, 4vw, 48px); }
 .project-video .video { width: 100%; }
 .video { position: relative; aspect-ratio: 16 / 9; max-width: 100%; background: #000; }
+.video-poster {
+  position: absolute; inset: 0; margin: auto; pointer-events: none;
+  width: min(100%, calc(100% * var(--ar, 1.7778) / 1.7778)); height: auto; aspect-ratio: var(--ar, 1.7778);
+}
 .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .video-link { font-size: var(--step--1); color: var(--muted); }
 .next {
@@ -466,71 +464,18 @@ a, button { -webkit-tap-highlight-color: transparent; }
 /* Grano de película sobre el color de fondo (detrás de todo el contenido, así no toca las fotos). Quieto */
 .film-grain {
   position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: var(--grain-img) 0 0 / var(--grain-size);
-  mix-blend-mode: soft-light;
+  /* La mezcla va dentro de la propia capa, así no hay que recalcularla en cada fotograma al moverse la página */
+  background: var(--grain-img) 0 0 / var(--grain-size), var(--bg);
+  background-blend-mode: soft-light, normal;
+  transition: background-color .25s linear;
 }
 
 
-/* Transición entre vistas */
-/* La página vieja se va antes de que llegue la nueva, para no mezclar textos;
-   los stills viajan a su nuevo sitio sin deformarse */
-::view-transition-group(*) { animation-duration: .8s; animation-timing-function: cubic-bezier(.65, 0, .2, 1); }
-::view-transition-image-pair(*) { overflow: hidden; }
-::view-transition-old(*), ::view-transition-new(*) { width: 100%; height: 100%; object-fit: cover; }
-::view-transition-old(*) { animation: fade-out .5s ease both; }
-::view-transition-new(*) { animation: none; }
-::view-transition-old(*):only-child { animation: fade-out .2s ease both; }
-::view-transition-new(*):only-child { animation: page-in .45s ease .3s both; }
-/* La página vieja desaparece del todo antes de que entre la nueva: nunca se superponen textos */
-/* La cabecera y el botón de color se quedan quietos durante la transición */
-.site-head { view-transition-name: site-head; }
-.grade { view-transition-name: grade; }
-/* El fundido del borde de abajo no se corta al cambiar de página (escritorio). Mientras los fotogramas
-   vuelan, una pieza vacía (.edge-vt) con nombre propio queda por encima de todo y su grupo de
-   transición repite el fundido, con los mismos valores que en reposo. El borde de verdad se esconde en la página nueva y vuelve al instante al
-   acabar, así nunca se ven los dos a la vez ni hay salto.
-   Ojo: no poner nombre al borde de verdad ni a su capa: con máscara dentro, el navegador la
-   pinta sin máscara al empezar la transición (una franja de golpe) */
-.edge-vt { display: none; }
-@media (min-width: 760px) {
-  .edge-vt { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: 130px; pointer-events: none; z-index: 27; }
-  .edge-vt > u { position: absolute; inset: 0; view-transition-name: edge-v6; }
-}
-::view-transition-group(edge-v6) { animation: none; }
-::view-transition-old(edge-v6) { display: none; }
-::view-transition-new(edge-v6) { animation: none; }
-::view-transition-group(edge-v6) {
-  background: var(--grain-img) 0 0 / var(--grain-size), var(--bg); background-blend-mode: soft-light, normal;
-  -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,.82) 14%, rgba(0,0,0,.55) 34%, rgba(0,0,0,.28) 58%, rgba(0,0,0,.09) 80%, transparent 100%); mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,.82) 14%, rgba(0,0,0,.55) 34%, rgba(0,0,0,.28) 58%, rgba(0,0,0,.09) 80%, transparent 100%);
-}
-/* En la página nueva el borde de verdad no está (lo ponen las piezas de arriba) y vuelve sin fundido */
-:root[data-vt-edge] .glass-edge.bottom > * { opacity: 0; transition: none; }
-:root[data-vt-edge-instant] .glass-edge.bottom > * { transition: none; }
-::view-transition-old(root) { animation: fade-out .2s ease both; }
-::view-transition-new(root) { animation: page-in .45s ease .3s both; }
-
-/* El título del proyecto aparece descubriéndose de izquierda a derecha, sin desenfoque */
-@keyframes title-in {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0 -10% 0 0); }
-}
-@keyframes fade-out { to { opacity: 0; } }
-@keyframes page-in { from { opacity: 0; } }
-
-/* Los stills que entran se abren como un obturador, uno detrás de otro.
-   "backwards" y no "both": si la animación se queda puesta al acabar, tapa la transición del zoom al pasar el ratón */
-.grid li.reveal .card-frame { animation: shutter 1s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 80ms + 150ms); }
-.grid li.reveal .card-text { animation: page-in .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 80ms + 450ms); }
-@keyframes shutter {
-  from { clip-path: inset(50% 0 50% 0); }
-  to { clip-path: inset(0 0 0 0); }
-}
-.grid li.reveal .card-frame img { animation: settle 1.4s var(--ease) backwards; animation-delay: inherit; }
-@keyframes settle { from { transform: scale(1.12); } }
+/* Cambio de página (travel, en app.js): la foto que vuela va por debajo de la cabecera y de los fundidos de los bordes */
+.flyer { position: fixed; left: 0; top: 0; z-index: 23; max-width: none; object-fit: cover; transform-origin: 0 0; pointer-events: none; will-change: transform; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
 }
 
 /* ---------- Móvil ---------- */
@@ -607,8 +552,6 @@ a, button { -webkit-tap-highlight-color: transparent; }
   :root[data-scrolled] .site-head::before { opacity: 1; }
   :root[data-menu] .grade { opacity: 0; pointer-events: none; }
   :root[data-menu] { overflow: hidden; }
-  /* En móvil no hay transiciones con nombre: así el desenfoque ve la página que hay detrás */
-  .site-head { view-transition-name: none; }
 
 
   .intro { padding-block: 24px 36px; }
@@ -656,30 +599,31 @@ a, button { -webkit-tap-highlight-color: transparent; }
 :root[data-tilt="turn"] { overflow: hidden; }
 .tilt-view { position: fixed; inset: 0; z-index: 200; cursor: zoom-out; touch-action: none; overscroll-behavior: contain; }
 .tilt-shade {
-  position: absolute; inset: 0; opacity: var(--p, 0);
+  position: absolute; inset: 0; opacity: 0;
   background: var(--grain-img) 0 0 / var(--grain-size), var(--bg); background-blend-mode: soft-light, normal;
 }
-.tilt-frame { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 50% 50%; will-change: transform, width, height; }
+.tilt-frame { position: absolute; margin: 0; transform-origin: 50% 50%; will-change: transform; }
 .tilt-frame img {
   display: block; width: 100%; height: 100%; object-fit: cover;
-  box-shadow: 0 30px 60px -24px rgba(0,0,0, calc(var(--p, 0) * .7));
+  background: 50% / cover no-repeat;
+  box-shadow: 0 30px 60px -24px rgba(0,0,0,.7);
 }
 .tilt-frame figcaption {
   position: absolute; left: 0; top: 100%; max-width: 100%; padding-top: .7rem;
   display: flex; align-items: baseline; gap: .8rem; white-space: nowrap;
-  opacity: clamp(0, calc((var(--p, 0) - .75) * 4), 1);
+  opacity: 0;
 }
 .tilt-view:focus { outline: none; }
 .tilt-meta { flex: none; }
 .tilt-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--display); font-stretch: 125%; text-transform: uppercase; font-weight: 500; font-size: .9rem; letter-spacing: .14em; }
 .tilt-meta { font-size: .8rem; color: var(--muted); }
-.tilt-frame img { transition: opacity .16s ease; }
+.tilt-frame img { transition: opacity .12s ease; }
 .tilt-frame img.swap { opacity: 0; }
 .tilt-nav {
   position: absolute; top: calc(50% - 20px); transform: translateY(-50%);
   width: 64px; height: 96px; border: 0; padding: 0; background: none; cursor: pointer;
   color: var(--muted); font-family: inherit; font-size: 1.6rem; font-weight: 300; line-height: 1;
-  opacity: clamp(0, calc((var(--p, 0) - .75) * 4), 1); transition: color .3s var(--ease);
+  opacity: 0; transition: color .3s var(--ease);
 }
 .tilt-nav:hover, .tilt-nav:focus-visible { color: var(--fg); }
 .tilt-prev { left: 16px; }
